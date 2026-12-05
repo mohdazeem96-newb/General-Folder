@@ -35,13 +35,34 @@ const defaults = {
   overlay: { showLeaderboard: true },
   // Wheel of Fate + Go Go cards for the current match
   match: { fate: null, cards: [] }, // cards: [{ name, color }] in pick order
-
+  recentCards: [], // last picked cards, newest first, for the panel's quick list
+  settings: {
+    autoVote: true,                    // open prediction voting when the Wheel of Fate is set (match start)
+    rankAuto: false,                   // add rank points from placement automatically
+    rankPoints: [0, 0, 0, 0, 0, 0, 0, 0], // points for 1st..8th (use negative numbers for losses)
+  },
+  pastSessions: [], // { day, games, avg, top4, wins } for earlier days
 };
 
 let state = load();
 if (!Array.isArray(state.match?.cards)) state.match = { fate: state.match?.fate || null, cards: [] };
 delete state.cardNames;
 
+// A new day's first start of the server begins a fresh session (yesterday is kept in pastSessions).
+function startNewDayIfNeeded() {
+  const g = state.session.games;
+  if (!g.length) return;
+  const today = new Date().toDateString(), last = new Date(g[g.length - 1].at).toDateString();
+  if (today === last) return;
+  const n = g.length;
+  state.pastSessions.push({ day: last, games: n, avg: +(g.reduce((a, x) => a + x.place, 0) / n).toFixed(2),
+    top4: Math.round(100 * g.filter(x => x.place <= 4).length / n), wins: g.filter(x => x.place === 1).length });
+  state.pastSessions = state.pastSessions.slice(-60);
+  state.session.games = [];
+  state.session.newDay = Date.now();
+  console.log(`  New day: started a fresh session (${n} games from ${last} saved).`);
+  save();
+}
 function load() {
   try {
     const saved = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
@@ -93,12 +114,22 @@ function isCorrect(choice, place) {
   return false;
 }
 
+function openVoting() {
+  state.prediction.open = true; state.prediction.votes = {}; state.prediction.lastResult = null;
+  push({ type: 'predictionOpen' });
+}
+
 function newMatch() { state.match = { fate: null, cards: [] }; }
 
 function addGame(place) {
   place = Math.max(1, Math.min(8, Number(place) || 0));
   if (!place) return;
-  state.session.games.push({ place, at: Date.now() });
+  const game = { place, at: Date.now() };
+  if (state.settings.rankAuto) {
+    game.rankDelta = Number(state.settings.rankPoints[place - 1]) || 0;
+    state.session.rankProgress = Math.max(0, (Number(state.session.rankProgress) || 0) + game.rankDelta);
+  }
+  state.session.games.push(game);
   // resolve prediction automatically if open or has votes
   const p = state.prediction;
   const voters = Object.entries(p.votes);
@@ -147,26 +178,44 @@ function handleGift(user, name, giftName, diamonds, repeatCount) {
 function act(a) {
   switch (a.type) {
     case 'addGame': addGame(a.place); break;
-    case 'undoGame': state.session.games.pop(); break;
+    case 'undoGame': {
+      const g = state.session.games.pop();
+      if (g?.rankDelta) state.session.rankProgress = Math.max(0, state.session.rankProgress - g.rankDelta);
+      break;
+    }
     case 'resetSession': state.session.games = []; break;
     case 'setRank': Object.assign(state.session, { rank: a.rank, rankProgress: Number(a.rankProgress) || 0, rankMax: Number(a.rankMax) || 100 }); break;
     case 'setComp': state.comp = { title: a.title || 'Current Comp', synergies: (a.synergies || []).slice(0, 6) }; break;
     case 'savePreset': state.compPresets = state.compPresets.filter(p => p.title !== a.preset.title).concat([a.preset]); break;
     case 'deletePreset': state.compPresets = state.compPresets.filter(p => p.title !== a.title); break;
-    case 'openPrediction': state.prediction.open = true; state.prediction.votes = {}; state.prediction.lastResult = null; push({ type: 'predictionOpen' }); break;
+    case 'openPrediction': openVoting(); break;
     case 'closePrediction': state.prediction.open = false; break;
     case 'cancelPrediction': state.prediction.open = false; state.prediction.votes = {}; break;
     case 'resetLeaderboard': state.leaderboard = {}; break;
-    case 'setFate': state.match.fate = a.fate || null; push({ type: 'fate' }); break;
+    case 'setFate':
+      state.match.fate = a.fate || null;
+      // match start: open voting automatically (only if nothing has been picked yet this match)
+      if (state.match.fate && state.settings.autoVote && !state.prediction.open && !state.match.cards.length) openVoting();
+      push({ type: 'fate' });
+      break;
     case 'addCard':
       if (state.match.cards.length < 5 && a.name) {
-        state.match.cards.push({ name: String(a.name).slice(0, 60), color: ['orange', 'purple', 'blue'].includes(a.color) ? a.color : 'blue' });
+        const card = { name: String(a.name).slice(0, 60), color: ['orange', 'purple', 'blue'].includes(a.color) ? a.color : 'blue' };
+        state.match.cards.push(card);
+        state.recentCards = [card, ...state.recentCards.filter(c => c.name !== card.name)].slice(0, 8);
         state.prediction.open = false; // votes lock automatically once the first card is picked
         push({ type: 'card' });
       }
       break;
     case 'removeCard': state.match.cards.splice(Number(a.index), 1); break;
     case 'newMatch': newMatch(); break;
+    case 'setSettings': {
+      const st = state.settings;
+      if ('autoVote' in a) st.autoVote = !!a.autoVote;
+      if ('rankAuto' in a) st.rankAuto = !!a.rankAuto;
+      if (Array.isArray(a.rankPoints)) st.rankPoints = Array.from({ length: 8 }, (_, i) => Math.round(Number(a.rankPoints[i]) || 0));
+      break;
+    }
     case 'toggleLeaderboard': state.overlay.showLeaderboard = !state.overlay.showLeaderboard; break;
     case 'setChallenges': state.challenges.list = a.list; state.challenges.minDiamonds = Number(a.minDiamonds) || 1; break;
     case 'triggerChallenge': triggerChallenge('Streamer', a.text); break;
@@ -249,6 +298,7 @@ http.createServer((req, res) => {
 }).listen(PORT, '0.0.0.0', () => {
   const ips = Object.values(os.networkInterfaces()).flat().filter(i => i && i.family === 'IPv4' && !i.internal).map(i => i.address);
   console.log('\n  ZTX HUD is running\n');
+  startNewDayIfNeeded();
   console.log(`  Control panel (this PC):   http://localhost:${PORT}/panel.html`);
   for (const ip of ips) console.log(`  Control panel (phone):     http://${ip}:${PORT}/panel.html`);
   console.log(`  Overlays: see README.md   e.g. http://localhost:${PORT}/overlay.html?w=session\n`);

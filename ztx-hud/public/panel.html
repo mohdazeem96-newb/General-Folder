@@ -62,6 +62,11 @@
   .results { display:grid; gap:6px; max-height:360px; overflow:auto; }
   .res { display:flex; gap:10px; text-align:left; padding:8px 10px 8px 0; background:#081633; font-weight:700; }
   .res div small { display:block; color:var(--mut); font-weight:500; font-size:13px; margin-top:2px; }
+  .check { display:flex; align-items:center; gap:10px; margin-top:12px; color:var(--txt); font-size:15px; }
+  .check input { width:22px; height:22px; flex:none; }
+  .pts { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:8px; }
+  .pts label { margin:0; } .pts input { padding:7px; text-align:center; }
+  .reclabel { font-size:13px; color:var(--mut); font-weight:700; text-transform:uppercase; letter-spacing:1px; }
   .links code { display:block; background:#081633; padding:8px 10px; border-radius:8px; margin:4px 0 10px; font-size:13px; word-break:break-all; cursor:pointer; }
   .hint { font-size:13px; color:var(--mut); margin-top:8px; }
   details summary { cursor:pointer; color:var(--mut); font-weight:700; }
@@ -94,7 +99,7 @@
       <button class="ghost" onclick="act({type:'undoGame'})">↶ Undo last</button>
       <button class="ghost" onclick="confirm('Start a new session? Clears today\'s games.') && act({type:'resetSession'})">New session</button>
     </div>
-    <div class="hint">Tapping a placement also closes any open prediction and scores it.</div>
+    <div class="hint">Tapping a placement also closes any open prediction and scores it.<br>On the PC: <b>Ctrl+Alt+1…8</b> = placement, <b>Ctrl+Alt+Z</b> = undo (works while the game is focused).</div>
   </section>
 
   <section>
@@ -104,6 +109,7 @@
       <button onclick="act({type:'closePrediction'})">⏸ Lock votes</button>
       <button class="ghost" onclick="act({type:'cancelPrediction'})">✕ Cancel</button>
     </div>
+    <label class="check"><input type="checkbox" id="autovote" onchange="act({type:'setSettings', autoVote:this.checked})"> Open voting automatically when I tap the Wheel of Fate</label>
     <div class="tally"><div>1st<b id="t1">0</b></div><div>Top 4<b id="t4">0</b></div><div>Bot 4<b id="t8">0</b></div></div>
     <div class="row">
       <button onclick="act({type:'toggleLeaderboard'})" id="lbbtn">Show leaderboard</button>
@@ -130,11 +136,15 @@
   <section>
     <h2>Rank</h2>
     <div class="row">
-      <div style="flex:2"><label>Rank name</label><input id="rname"></div>
+      <div style="flex:1 1 100%"><label>Rank name</label><input id="rname"></div>
       <div><label>Progress</label><input id="rprog" type="number"></div>
       <div><label>Max</label><input id="rmax" type="number"></div>
     </div>
     <div class="row"><button class="primary" onclick="act({type:'setRank', rank:$('rname').value, rankProgress:$('rprog').value, rankMax:$('rmax').value})">Update rank</button></div>
+    <div class="hint" id="rankwarn" style="color:var(--gold);display:none">Progress reached the max: rank up? Update the rank name and progress.</div>
+    <label class="check"><input type="checkbox" id="rankauto" onchange="saveRankPts()"> Add rank points automatically after each game</label>
+    <div class="pts" id="rankpts"></div>
+    <div class="hint">Points for 1st → 8th place (use minus for losses, e.g. -10). Undo also takes the points back.</div>
   </section>
 
   <section>
@@ -191,7 +201,7 @@ document.querySelectorAll('.links code').forEach(c => {
 });
 
 // ----- Wheel of Fate & Go Go cards -----
-let colorFilter = 'all';
+let colorFilter = 'all', recentKey = '';
 $('fates').innerHTML = FATES.map(f => `<button data-id="${f.id}" onclick="pickFate('${f.id}')"><img src="fate/${f.id}.png" alt="">${f.name}</button>`).join('');
 $('filters').innerHTML = ['all', 'orange', 'purple', 'blue'].map(c => `<button class="f-${c}" data-c="${c}" onclick="colorFilter='${c}';renderResults()">${c[0].toUpperCase() + c.slice(1)}</button>`).join('');
 function pickFate(id) { act({ type: 'setFate', fate: S?.match?.fate === id ? null : id }); }
@@ -200,10 +210,17 @@ function renderResults() {
   document.querySelectorAll('#filters button').forEach(b => b.classList.toggle('sel', b.dataset.c === colorFilter));
   const q = norm($('q').value.trim());
   const list = CARDS.map((c, i) => ({ ...c, i })).filter(c => (colorFilter === 'all' || c.c === colorFilter) && (!q || norm(c.n).includes(q)));
-  $('results').innerHTML = list.slice(0, 40).map(c => `<button class="res" onclick="addCard(${c.i})"><i class="c-${c.c}"></i><div>${esc(c.n)}<small>${esc(c.t)}</small></div></button>`).join('')
+  const btn = c => `<button class="res" onclick="addCard(${c.i})"><i class="c-${c.c}"></i><div>${esc(c.n)}<small>${esc(c.t)}</small></div></button>`;
+  const recent = (!q ? (S?.recentCards || []) : []).map(r => list.find(c => c.n === r.name)).filter(Boolean);
+  $('results').innerHTML = (recent.length ? `<div class="reclabel">Recently picked</div>${recent.map(btn).join('')}<div class="reclabel">All cards</div>` : '')
+    + list.slice(0, 40).map(btn).join('')
     + (list.length > 40 ? `<div class="hint">${list.length - 40} more: type to narrow down</div>` : '')
     + (!list.length ? '<div class="hint">No card found</div>' : '');
 }
+function saveRankPts() {
+  act({ type: 'setSettings', rankAuto: $('rankauto').checked, rankPoints: [...document.querySelectorAll('#rankpts input')].map(x => x.value) });
+}
+$('rankpts').innerHTML = ['1st','2nd','3rd','4th','5th','6th','7th','8th'].map(l => `<div><label>${l}</label><input type="number" onchange="saveRankPts()"></div>`).join('');
 function addCard(i) { const c = CARDS[i]; act({ type: 'addCard', name: c.n, color: c.c }); $('q').value = ''; renderResults(); }
 function syncFate(s) {
   const f = FATES.find(x => x.id === s.match.fate);
@@ -255,6 +272,15 @@ function render(s) {
   $('t1').textContent = s.prediction.tally.top1; $('t4').textContent = s.prediction.tally.top4; $('t8').textContent = s.prediction.tally.bot4;
   $('lbbtn').textContent = s.overlay.showLeaderboard ? 'Hide leaderboard' : 'Show leaderboard';
   syncFate(s);
+  // settings + rank (only overwrite fields you're not typing in)
+  const typing = el => document.activeElement === el;
+  $('autovote').checked = s.settings.autoVote;
+  if (!typing($('rankauto'))) $('rankauto').checked = s.settings.rankAuto;
+  document.querySelectorAll('#rankpts input').forEach((el, i) => { if (!typing(el)) el.value = s.settings.rankPoints[i]; });
+  if (formsFilled) { if (!typing($('rprog'))) $('rprog').value = s.session.rankProgress; }
+  $('rankwarn').style.display = s.session.rankProgress >= s.session.rankMax ? 'block' : 'none';
+  const rk = JSON.stringify(s.recentCards);
+  if (rk !== recentKey) { recentKey = rk; if (!$('q').value) renderResults(); }
   $('chactive').textContent = s.challenges.active ? 'Active: ' + s.challenges.active.text : '';
   $('presets').innerHTML = s.compPresets.map((p, i) => `<span><button onclick="loadPreset(${i})">${esc(p.title)}</button><button onclick="act({type:'deletePreset',title:${esc(JSON.stringify(p.title))}})">✕</button></span>`).join('');
   if (!formsFilled) {

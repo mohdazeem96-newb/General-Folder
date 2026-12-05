@@ -82,6 +82,25 @@ Want the Wheel of Fate and cards as a separate source? Use `http://localhost:393
 New season? Card names, colours and effects are in `public/cards.js` (from mcggdb.com/s8/cards).
 Wheel of Fate names are in `public/fates.js`, and the icons are in `public/fate/`.
 
+## Automatic helpers
+
+- **Keyboard shortcuts** (work while the game is focused). `start.bat` opens a small minimised
+  "ZTX HUD shortcuts" window; keep it open. A beep confirms each press.
+  | Keys | Does |
+  |---|---|
+  | Ctrl + Alt + 1 … 8 | Game finished: record your placement |
+  | Ctrl + Alt + Z | Undo last placement |
+  | Ctrl + Alt + V / L | Open / lock prediction voting |
+  | Ctrl + Alt + C | Gift challenge done |
+  Don't want them? Delete the `start "ZTX HUD shortcuts"` line in `start.bat`.
+- **Voting opens by itself** when you tap the Wheel of Fate at the start of a match (switch in the
+  Prediction section), and locks when you pick your first Go Go card.
+- **New day, new session:** the first time you start the HUD on a new day, today's stats start at 0.
+  Earlier days are kept in `data.json`.
+- **Rank points:** in the Rank section, tick "Add rank points automatically" and enter the points
+  for 1st to 8th (minus for losses). After each placement, progress updates by itself. Undo takes them back.
+- **Recently picked cards** show first in the Go Go card search.
+
 ## TikFinity (gifts and chat)
 
 The HUD listens to TikFinity on `ws://localhost:21213`. Keep the **TikFinity desktop app**
