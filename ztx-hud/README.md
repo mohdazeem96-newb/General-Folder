@@ -82,6 +82,25 @@ Want the Wheel of Fate and cards as a separate source? Use `http://localhost:393
 New season? Card names, colours and effects are in `public/cards.js` (from mcggdb.com/s8/cards).
 Wheel of Fate names are in `public/fates.js`, and the icons are in `public/fate/`.
 
+## Auto-detect (screen reader)
+
+`start.bat` also opens a minimised **"ZTX Vision"** window. About once a second it reads a few small
+areas of the game screen with Windows' built-in text recognition (Windows 10/11, nothing to install)
+and fills in your overlays by itself:
+
+- **Wheel of Fate**, from the banner at the start of a match
+- **Go Go cards**: it reads the offered card names and uses **where you click** to know which one you took
+  (the big card shown after picking confirms it)
+- **Placement**, from the "You Placed 7th" screen or the winner's "1st" screen
+
+It only looks at the screen and notes mouse clicks: it never clicks, types or touches the game.
+The control panel's **Auto-detect** box shows what it saw. If it gets something wrong, fix it in the panel
+as usual, or untick "Let the screen reader update my overlays" to turn it off.
+
+- **Black screen warning?** Set the game to borderless / windowed full screen.
+- **Testing:** close the normal "ZTX Vision" window, run `vision-test.bat`, play 1-2 games, then send
+  the `vision-debug` folder to Claude so the screen areas can be fine-tuned (`vision-regions.json`).
+
 ## Automatic helpers
 
 - **Keyboard shortcuts** (work while the game is focused). `start.bat` opens a small minimised

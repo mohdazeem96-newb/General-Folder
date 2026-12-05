@@ -7,6 +7,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { createVision } = require('./vision');
 
 const PORT = 3939;
 const TIKFINITY_URL = 'ws://localhost:21213/';
@@ -37,6 +38,7 @@ const defaults = {
   match: { fate: null, cards: [] }, // cards: [{ name, color }] in pick order
   recentCards: [], // last picked cards, newest first, for the panel's quick list
   settings: {
+    vision: true,                      // let the screen reader (vision.ps1) update the overlays
     autoVote: true,                    // open prediction voting when the Wheel of Fate is set (match start)
     rankAuto: false,                   // add rank points from placement automatically
     rankPoints: [0, 0, 0, 0, 0, 0, 0, 0], // points for 1st..8th (use negative numbers for losses)
@@ -97,7 +99,7 @@ function publicState() {
     .map(([id, r]) => ({ id, ...r }))
     .sort((a, b) => b.pts - a.pts || b.correct - a.correct)
     .slice(0, 5);
-  return { ...state, prediction: { open: p.open, tally, total: Object.keys(p.votes).length, lastResult: p.lastResult }, leaderboardTop: lb, status };
+  return { ...state, vision: vision.status(), prediction: { open: p.open, tally, total: Object.keys(p.votes).length, lastResult: p.lastResult }, leaderboardTop: lb, status };
 }
 function broadcast(extra) {
   const msg = `data: ${JSON.stringify({ state: publicState(), ...extra })}\n\n`;
@@ -177,7 +179,10 @@ function handleGift(user, name, giftName, diamonds, repeatCount) {
 // ---------- actions from control panel ----------
 function act(a) {
   switch (a.type) {
-    case 'addGame': addGame(a.place); break;
+    case 'addGame':
+      addGame(a.place);
+      if (a.by !== 'vision') vision.manualPlacement(); // entered by hand: the screen reader won't add it again
+      break;
     case 'undoGame': {
       const g = state.session.games.pop();
       if (g?.rankDelta) state.session.rankProgress = Math.max(0, state.session.rankProgress - g.rankDelta);
@@ -212,6 +217,7 @@ function act(a) {
     case 'setSettings': {
       const st = state.settings;
       if ('autoVote' in a) st.autoVote = !!a.autoVote;
+      if ('vision' in a) st.vision = !!a.vision;
       if ('rankAuto' in a) st.rankAuto = !!a.rankAuto;
       if (Array.isArray(a.rankPoints)) st.rankPoints = Array.from({ length: 8 }, (_, i) => Math.round(Number(a.rankPoints[i]) || 0));
       break;
@@ -228,6 +234,14 @@ function act(a) {
   save();
   broadcast();
 }
+
+// ---------- screen reader ----------
+const vision = createVision({ act, getState: () => state, log: (m) => console.log('  ' + m) });
+let visionWasLive = false;
+setInterval(() => { // tell the panel when the screen reader starts / stops
+  const live = vision.status().live;
+  if (live !== visionWasLive) { visionWasLive = live; broadcast(); }
+}, 2000);
 
 // ---------- TikFinity connection ----------
 function setDisconnected() {
@@ -285,6 +299,18 @@ http.createServer((req, res) => {
     req.on('end', () => {
       try { act(JSON.parse(body)); res.writeHead(200); res.end('ok'); }
       catch (e) { res.writeHead(400); res.end(String(e)); }
+    });
+    return;
+  }
+  if (url.pathname === '/api/vision' && req.method === 'POST') {
+    let body = '';
+    req.on('data', c => (body += c));
+    req.on('end', () => {
+      try {
+        const out = vision.frame(JSON.parse(body));
+        res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(out));
+        if (out.save || vision.status().frames === 1) broadcast();
+      } catch (e) { res.writeHead(400); res.end(String(e)); }
     });
     return;
   }

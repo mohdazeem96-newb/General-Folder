@@ -1,0 +1,12 @@
+{
+  "_help": "Screen areas the screen reader looks at, as fractions of the game screen (x0, y0, x1, y1). mode = how text is separated from the background before reading: white = white text, bright = light text, notblue = gold/copper text on blue.",
+  "intervalMs": 1000,
+  "regions": {
+    "select":    { "box": [0.28, 0.08, 0.72, 0.20], "mode": "bright",  "level": 165 },
+    "cards":     { "box": [0.15, 0.47, 0.85, 0.60], "mode": "white",   "level": 200, "color": true },
+    "placed":    { "box": [0.35, 0.24, 0.65, 0.36], "mode": "bright",  "level": 165 },
+    "placement": { "box": [0.36, 0.38, 0.64, 0.62], "mode": "notblue", "level": 25 },
+    "winner":    { "box": [0.00, 0.52, 0.16, 0.68], "mode": "bright",  "level": 165 },
+    "fate":      { "box": [0.33, 0.10, 0.75, 0.35], "mode": "white",   "level": 200 }
+  }
+}

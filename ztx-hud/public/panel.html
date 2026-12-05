@@ -67,6 +67,12 @@
   .pts { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:8px; }
   .pts label { margin:0; } .pts input { padding:7px; text-align:center; }
   .reclabel { font-size:13px; color:var(--mut); font-weight:700; text-transform:uppercase; letter-spacing:1px; }
+  .vlog { display:grid; gap:4px; }
+  .vlog div { font-size:14px; background:#081633; border-radius:8px; padding:6px 10px; }
+  .vlog div b { color:var(--mut); font-weight:600; margin-right:8px; }
+  .vnotice { display:none; background:#5a3a08; color:#ffe3a3; border-radius:10px; padding:8px 10px; margin-bottom:8px; font-weight:700; }
+  .vdot { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--bad); margin-right:6px; }
+  .vdot.ok { background:var(--good); }
   .links code { display:block; background:#081633; padding:8px 10px; border-radius:8px; margin:4px 0 10px; font-size:13px; word-break:break-all; cursor:pointer; }
   .hint { font-size:13px; color:var(--mut); margin-top:8px; }
   details summary { cursor:pointer; color:var(--mut); font-weight:700; }
@@ -78,6 +84,13 @@
   <div class="status"><span class="dot" id="tfdot"></span><span id="tf">TikFinity…</span></div>
 </header>
 <main>
+  <section id="vision">
+    <h2>Auto-detect <small id="vstatus">screen reader not running</small></h2>
+    <div class="vnotice" id="vnotice"></div>
+    <div class="vlog" id="vlog"></div>
+    <label class="check"><input type="checkbox" id="vision-on" onchange="act({type:'setSettings', vision:this.checked})"> Let the screen reader update my overlays</label>
+    <div class="hint">Reads the Wheel of Fate, your Go Go card picks and your placement from the game screen. If it gets something wrong, just fix it below.</div>
+  </section>
 
   <section>
     <h2>Wheel of Fate <small id="fatename">not set</small></h2>
@@ -272,6 +285,12 @@ function render(s) {
   $('t1').textContent = s.prediction.tally.top1; $('t4').textContent = s.prediction.tally.top4; $('t8').textContent = s.prediction.tally.bot4;
   $('lbbtn').textContent = s.overlay.showLeaderboard ? 'Hide leaderboard' : 'Show leaderboard';
   syncFate(s);
+  // screen reader
+  const v = s.vision || {};
+  $('vstatus').innerHTML = `<span class="vdot ${v.live ? 'ok' : ''}"></span>${v.live ? 'watching the game' : 'screen reader not running'}`;
+  $('vision-on').checked = s.settings.vision;
+  $('vnotice').textContent = v.notice || ''; $('vnotice').style.display = v.notice ? 'block' : 'none';
+  $('vlog').innerHTML = (v.events || []).slice(0, 4).map(e => `<div><b>${new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</b>${esc(e.msg)}</div>`).join('');
   // settings + rank (only overwrite fields you're not typing in)
   const typing = el => document.activeElement === el;
   $('autovote').checked = s.settings.autoVote;
