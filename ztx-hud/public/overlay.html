@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ZTX HUD Overlay</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow+Condensed:ital,wght@0,500;0,700;0,800;1,800;1,900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --navy: #06122e;
+    --navy-2: #0b1f4d;
+    --blue: #1d4fd8;
+    --blue-2: #3b82f6;
+    --ice: #dbe7ff;
+    --white: #ffffff;
+    --hot: #ff4a1c;
+    --hot-2: #ff9a1f;
+    --gold: #ffc83d;
+    --good: #22d3a6;
+    --bad: #ff4d6d;
+    --display: 'Bebas Neue', 'Impact', 'Arial Narrow', sans-serif;
+    --cond: 'Barlow Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: transparent; overflow: hidden; }
+  body { font-family: var(--cond); color: var(--white); -webkit-font-smoothing: antialiased; }
+
+  /* Preview mode (?w=all&demo=1) */
+  body.preview { width: 1080px; height: 1920px; position: relative;
+    background: radial-gradient(ellipse at 50% 55%, #2a3f73 0%, #0e1630 60%, #070b18 100%); }
+  /* demo placeholders: game strip (1080x608) + camera */
+  .demo-box { display: none; position: absolute; place-items: center; font: 56px var(--display); letter-spacing: 6px;
+    color: rgba(255,255,255,.14); border: 2px dashed rgba(255,255,255,.12); }
+  body.demo .demo-box { display: grid; }
+  #demo-game { left: 0; top: 720px; width: 1080px; height: 608px; background: rgba(255,255,255,.03); }
+  #demo-cam { left: 28px; top: 368px; width: 564px; height: 318px; border-radius: 18px; background: rgba(0,0,0,.25); font-size: 44px; }
+  body.preview .widget { position: absolute; }
+  body.preview #w-session { left: 20px; top: 150px; }
+  body.preview #w-cam { left: 20px; top: 360px; width: 580px; height: 334px; }
+  body.preview #w-predict { left: 620px; top: 360px; }
+  body.preview #w-comp { left: 20px; top: 1340px; }
+  body.preview #w-fate { left: 620px; top: 360px; }
+  body.preview #w-challenge { left: 0; right: 0; top: 860px; display: flex; justify-content: center; }
+  /* approximate TikTok viewer UI zones (&guides) */
+  .guide { display: none; position: absolute; left: 0; right: 0; background: repeating-linear-gradient(45deg, rgba(255,77,109,.10) 0 14px, transparent 14px 28px);
+    border: 2px dashed rgba(255,77,109,.5); font: 700 24px var(--cond); color: rgba(255,170,185,.9); padding: 8px 14px; z-index: 10; }
+  body.guides .guide { display: block; }
+
+  .widget { display: none; }
+  .widget.on { display: block; }
+
+  /* ---------- shared panel look ---------- */
+  .panel {
+    position: relative;
+    background: linear-gradient(160deg, rgba(11,31,77,.92) 0%, rgba(6,18,46,.94) 100%);
+    border: 2px solid rgba(91,141,255,.45);
+    border-radius: 18px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.08);
+    overflow: hidden;
+  }
+  .panel::after { /* diagonal sports stripe */
+    content: ''; position: absolute; right: -40px; top: 0; bottom: 0; width: 140px;
+    background: repeating-linear-gradient(115deg, rgba(255,255,255,.05) 0 10px, transparent 10px 22px);
+    pointer-events: none;
+  }
+  .tag {
+    display: inline-block; font: italic 900 22px var(--cond); letter-spacing: 1.5px; text-transform: uppercase;
+    background: linear-gradient(90deg, var(--hot), var(--hot-2)); color: #fff;
+    padding: 4px 14px 3px; transform: skewX(-12deg); border-radius: 4px;
+  }
+  .tag > span { display: inline-block; transform: skewX(12deg); }
+
+  /* ---------- Z logo ---------- */
+  .zlogo { width: 92px; height: 92px; border-radius: 50%; flex: none; object-fit: cover;
+    box-shadow: 0 0 0 3px rgba(255,255,255,.95), 0 0 26px rgba(255,90,40,.5), 0 0 26px rgba(29,79,216,.35); }
+
+  /* ---------- SESSION BAR ---------- */
+  #w-session .panel { width: 1040px; padding: 16px 22px; display: flex; align-items: center; gap: 20px; }
+  .brand { display: flex; flex-direction: column; line-height: .9; min-width: 190px; }
+  .brand .name { font: 64px var(--display); letter-spacing: 1px; }
+  .brand .sub { font: 700 20px var(--cond); color: var(--ice); opacity: .8; letter-spacing: 2px; text-transform: uppercase; }
+  .stats { display: flex; gap: 6px; flex: 1; }
+  .stat { flex: 1; text-align: center; background: rgba(255,255,255,.06); border-radius: 12px; padding: 8px 4px 6px; }
+  .stat .v { font: 54px/1 var(--display); letter-spacing: 1px; }
+  .stat .l { font: 700 17px var(--cond); color: var(--ice); opacity: .75; letter-spacing: 1.5px; text-transform: uppercase; }
+  .stat .v.hot { color: var(--gold); }
+  .session-bottom { display: flex; align-items: center; gap: 16px; margin-top: 10px; }
+  .history { display: flex; gap: 6px; }
+  .chip { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center;
+    font: 30px/1 var(--display); background: rgba(255,255,255,.1); color: #fff; }
+  .chip.p1 { background: linear-gradient(135deg, #ffd44d, #ff9a1f); color: #2a1600; }
+  .chip.top { background: var(--blue); }
+  .chip.bot { background: rgba(255,77,109,.28); color: #ffc2cd; }
+  .chip.new { animation: pop .6s cubic-bezier(.2,1.6,.4,1); }
+  .rank { flex: 1; display: flex; align-items: center; gap: 12px; }
+  .rank .rname { font: 34px/1 var(--display); letter-spacing: 1px; color: var(--gold); white-space: nowrap; }
+  .bar { flex: 1; height: 14px; border-radius: 99px; background: rgba(255,255,255,.12); overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; border-radius: 99px;
+    background: linear-gradient(90deg, var(--blue-2), #8fd0ff); transition: width .8s ease; }
+  .rank .rnum { font: 700 22px var(--cond); color: var(--ice); white-space: nowrap; }
+  .session-main { flex: 1; display: flex; flex-direction: column; }
+
+  /* ---------- CAMERA FRAME ---------- */
+  #w-cam { width: 100vw; height: 100vh; }
+  body.preview #w-cam { width: 580px; height: 334px; }
+  .camframe { position: absolute; inset: 0; border-radius: 22px; padding: 6px;
+    background: linear-gradient(120deg, #ffd21f, #ff4a1c 25%, #e0100a 40%, #ffffff 58%, #5aa8ff 72%, #1d4fd8 85%, #0a22e0);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+    box-shadow: 0 0 30px rgba(255,90,40,.35); }
+  .camtag { position: absolute; left: 18px; bottom: 16px; display: flex; align-items: center; gap: 10px;
+    background: rgba(6,18,46,.88); border: 1.5px solid rgba(255,255,255,.25); border-radius: 99px; padding: 5px 16px 5px 5px; }
+  .camtag img { width: 44px; height: 44px; border-radius: 50%; }
+  .camtag .t1 { font: 34px/1 var(--display); letter-spacing: 1px; }
+  .camtag .t2 { font: 700 16px/1 var(--cond); color: var(--ice); opacity: .8; letter-spacing: 1px; }
+  .camlive { position: absolute; right: 18px; top: 16px; font: italic 900 20px var(--cond); letter-spacing: 1.5px;
+    background: #e0100a; padding: 3px 12px; border-radius: 6px; display: flex; align-items: center; gap: 7px; }
+  .camlive::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: #fff; animation: blink 1.4s infinite; }
+  @keyframes blink { 50% { opacity: .2 } }
+
+  /* ---------- COMP CARD ---------- */
+  #w-comp .panel { width: 1040px; padding: 14px 20px; display: flex; align-items: center; gap: 20px; }
+  .comp-head { flex: none; width: 230px; }
+  .comp-title { font: 44px/1 var(--display); letter-spacing: 1px; margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #c-list { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .syn { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 12px; background: rgba(255,255,255,.06); border-radius: 12px; }
+  .syn.done { background: rgba(255,154,31,.14); box-shadow: inset 0 0 0 1.5px rgba(255,200,61,.5); }
+  .syn .sname { font: 800 24px var(--cond); text-transform: uppercase; flex: 1 1 100%; letter-spacing: .5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .syn .pips { flex: 1; }
+  .pips { display: flex; gap: 4px; }
+  .pip { width: 14px; height: 20px; border-radius: 3px; transform: skewX(-12deg); background: rgba(255,255,255,.14); transition: background .3s; }
+  .pip.on { background: linear-gradient(180deg, #8fd0ff, var(--blue-2)); box-shadow: 0 0 10px rgba(59,130,246,.6); }
+  .syn.done .pip.on { background: linear-gradient(180deg, #ffe07a, var(--hot-2)); box-shadow: 0 0 10px rgba(255,154,31,.6); }
+  .syn .count { font: 30px/1 var(--display); text-align: right; }
+  .syn.done .count { color: var(--gold); }
+  .empty { grid-column: 1 / -1; font: 600 24px var(--cond); color: var(--ice); opacity: .6; padding: 6px 0; }
+
+  /* ---------- PREDICTION ---------- */
+  #w-predict .panel { width: 440px; min-height: 334px; padding: 16px 20px 18px; }
+  .p-title { font: 42px/1 var(--display); letter-spacing: 1px; margin: 10px 0 4px; }
+  .p-hint { font: 700 21px var(--cond); color: var(--ice); opacity: .8; margin-bottom: 8px; }
+  .p-hint code { font: 800 24px var(--cond); color: var(--gold); }
+  .opt { margin: 6px 0; }
+  .opt .row { display: flex; justify-content: space-between; font: 800 24px var(--cond); text-transform: uppercase; margin-bottom: 4px; }
+  .opt .row small { font: 700 20px var(--cond); color: var(--ice); opacity: .7; margin-left: 8px; }
+  .opt .bar { height: 18px; }
+  .opt.top1 .bar > i { background: linear-gradient(90deg, #ffd44d, var(--hot-2)); }
+  .opt.bot4 .bar > i { background: linear-gradient(90deg, #ff6b88, var(--bad)); }
+  .p-foot { margin-top: 8px; font: 700 22px var(--cond); color: var(--ice); opacity: .8; }
+  .result-place { font: 110px/0.9 var(--display); color: var(--gold); }
+  .winners { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .winners span { font: 700 20px var(--cond); background: rgba(34,211,166,.18); color: #b8ffe9; padding: 3px 10px; border-radius: 99px; }
+  .lb-row { display: flex; align-items: center; gap: 12px; padding: 5px 0; border-top: 1px solid rgba(255,255,255,.08); font: 700 26px var(--cond); }
+  .lb-row .pos { font: 34px/1 var(--display); width: 32px; color: var(--gold); }
+  .lb-row .nm { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lb-row .pts { font: 32px/1 var(--display); }
+  .toast { position: absolute; right: 18px; top: 18px; font: 700 20px var(--cond); background: rgba(255,255,255,.12);
+    padding: 4px 12px; border-radius: 99px; animation: fadeup 2.2s forwards; }
+
+  /* ---------- WHEEL OF FATE PANEL ---------- */
+  #w-fate .panel { width: 440px; min-height: 334px; padding: 16px 20px 18px; }
+  .fate-top { display: flex; align-items: center; gap: 14px; margin: 12px 0 12px; }
+  .fate-top img { width: 92px; height: 92px; border-radius: 50%; flex: none; box-shadow: 0 0 0 2px rgba(255,255,255,.7), 0 0 22px rgba(160,120,255,.45); }
+  .fate-top img.spin { animation: spinin .9s cubic-bezier(.2,1.3,.4,1); }
+  .fate-name { font: 40px/0.95 var(--display); letter-spacing: 1px; }
+  .fate-desc { font: 600 19px/1.15 var(--cond); color: var(--ice); opacity: .85; margin-top: 4px; }
+  .fate-none { font: 600 22px var(--cond); color: var(--ice); opacity: .6; margin: 14px 0; }
+  .gg-label { font: 800 17px var(--cond); letter-spacing: 2px; color: var(--ice); opacity: .7; text-transform: uppercase; margin-bottom: 6px; }
+  .gg-row { display: flex; align-items: center; gap: 10px; padding: 5px 10px 5px 0; margin-bottom: 5px; border-radius: 9px; background: rgba(255,255,255,.06); overflow: hidden; }
+  .gg-row .q { width: 6px; align-self: stretch; background: rgba(255,255,255,.2); }
+  .gg-row .r { font: 24px/1 var(--display); color: var(--ice); opacity: .7; width: 26px; }
+  .gg-row .n { font: 800 22px/1.05 var(--cond); text-transform: uppercase; flex: 1; min-width: 0; }
+  .gg-row .n small { display: block; font: 700 15px/1.1 var(--cond); letter-spacing: 1px; opacity: .7; }
+  .gg-row.empty .n { opacity: .35; }
+  .gg-row.new { animation: pop .5s ease; }
+  .q-blue { --qc: #3b82f6; } .q-purple { --qc: #a855f7; } .q-orange { --qc: #ff8a1f; }
+  .gg-row .q { background: var(--qc); }
+  .gg-row:not(.empty) { background: linear-gradient(90deg, color-mix(in srgb, var(--qc) 30%, transparent), rgba(255,255,255,.05) 70%); }
+
+  @keyframes spinin { 0% { transform: rotate(-540deg) scale(.3); opacity: 0 } 100% { transform: none; opacity: 1 } }
+
+  /* ---------- CHALLENGE ---------- */
+  .ch-big { width: 820px; padding: 26px 34px 30px; text-align: center;
+    background: linear-gradient(150deg, rgba(255,74,28,.96), rgba(214,31,31,.95) 60%, rgba(120,10,30,.95));
+    border-color: rgba(255,210,160,.7); animation: slam .7s cubic-bezier(.2,1.5,.4,1); }
+  .ch-big .ch-head { font: 46px/1 var(--display); letter-spacing: 4px; opacity: .9; }
+  .ch-big .ch-text { font: italic 900 72px/1.02 var(--cond); text-transform: uppercase; margin: 14px 0 12px; text-shadow: 0 4px 0 rgba(0,0,0,.25); }
+  .ch-big .ch-by { font: 700 28px var(--cond); }
+  .ch-pill { display: inline-flex; align-items: center; gap: 12px; padding: 10px 20px; border-radius: 99px;
+    background: linear-gradient(90deg, rgba(255,74,28,.95), rgba(214,31,31,.95)); border: 2px solid rgba(255,210,160,.6);
+    font: 800 28px var(--cond); text-transform: uppercase; animation: pop .5s ease; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+  .ch-pill b { font: 30px var(--display); letter-spacing: 2px; opacity: .85; }
+
+  @keyframes pop { 0% { transform: scale(.4); opacity: 0 } 100% { transform: scale(1); opacity: 1 } }
+  @keyframes slam { 0% { transform: scale(2.2) rotate(-4deg); opacity: 0 } 100% { transform: scale(1) rotate(0); opacity: 1 } }
+  @keyframes fadeup { 0% { opacity: 0; transform: translateY(8px) } 15%, 75% { opacity: 1; transform: none } 100% { opacity: 0; transform: translateY(-8px) } }
+  .flash { animation: pop .5s ease; }
+</style>
+</head>
+<body>
+
+<div class="widget" id="w-session"><div class="panel">
+  <img class="zlogo" src="logo.jpg" alt="">
+  <div class="session-main">
+    <div style="display:flex; gap:20px; align-items:center">
+      <div class="brand"><span class="name">ZTX GOGO</span><span class="sub">Today's session</span></div>
+      <div class="stats">
+        <div class="stat"><div class="v" id="s-games">0</div><div class="l">Games</div></div>
+        <div class="stat"><div class="v" id="s-avg">–</div><div class="l">Avg place</div></div>
+        <div class="stat"><div class="v" id="s-top4">–</div><div class="l">Top 4</div></div>
+        <div class="stat"><div class="v hot" id="s-wins">0</div><div class="l">1st place</div></div>
+      </div>
+    </div>
+    <div class="session-bottom">
+      <div class="history" id="s-history"></div>
+      <div class="rank"><span class="rname" id="s-rank">MYTHIC</span><div class="bar"><i id="s-rankbar"></i></div><span class="rnum" id="s-ranknum">0/100</span></div>
+    </div>
+  </div>
+</div></div>
+
+<div class="demo-box" id="demo-game">GAME · 1080 × 608</div>
+<div class="demo-box" id="demo-cam">CAMERA</div>
+<div class="guide" style="top:0;height:140px">TikTok top bar (name, viewers): keep clear</div>
+<div class="guide" style="top:1480px;bottom:0">TikTok chat &amp; buttons: viewers' screens cover this area</div>
+
+<div class="widget" id="w-cam">
+  <div class="camframe"></div>
+  <div class="camtag"><img src="logo.jpg" alt=""><div><div class="t1">ZTX GOGO</div><div class="t2">ZETRIX CREATIVE</div></div></div>
+  <div class="camlive">LIVE</div>
+</div>
+
+<div class="widget" id="w-comp"><div class="panel">
+  <div class="comp-head"><span class="tag"><span>Building</span></span>
+  <div class="comp-title" id="c-title">Current Comp</div></div>
+  <div id="c-list"></div>
+</div></div>
+
+<div class="widget" id="w-predict"><div class="panel" id="p-panel"></div></div>
+
+<div class="widget" id="w-fate"><div class="panel" id="fate-panel"></div></div>
+
+<div class="widget" id="w-challenge"><div id="ch-box"></div></div>
+
+<script src="fates.js"></script>
+<script>
+const params = new URLSearchParams(location.search);
+const which = (params.get('w') || 'all').split(',');
+const demo = params.has('demo');
+const scale = parseFloat(params.get('scale') || '1');
+if (scale !== 1) { document.body.style.zoom = scale; }
+// Fit mode: a single overlay stretches to fill its source box in LIVE Studio / OBS,
+// scaling text up or down so nothing gets cut off. (Turn off with &fit=0.)
+const DESIGN = { session: [1040, 180], comp: [1040, 120], predict: [440, 334], fate: [440, 334] };
+const solo = which.length === 1 && DESIGN[which[0]] && scale === 1 && params.get('fit') !== '0';
+function fit() {
+  if (!solo) return;
+  const [w, h] = DESIGN[which[0]], z = Math.min(innerWidth / w, innerHeight / h);
+  document.body.style.zoom = z;
+  const panel = document.querySelector('#w-' + which[0] + ' .panel');
+  panel.style.width = Math.floor(innerWidth / z) + 'px';
+  panel.style.minHeight = Math.floor(innerHeight / z) + 'px';
+}
+addEventListener('resize', fit); fit();
+if (which.includes('all')) { document.body.classList.add('preview'); if (!demo) document.body.style.background = 'transparent'; }
+// &tag=0 hides the name plate, &live=0 hides the LIVE badge on the camera frame
+if (params.get('tag') === '0') document.querySelector('.camtag')?.remove();
+if (params.get('live') === '0') document.querySelector('.camlive')?.remove();
+if (demo) document.body.classList.add('demo');
+if (params.has('guides')) document.body.classList.add('guides');
+for (const id of ['session', 'cam', 'comp', 'predict', 'challenge', 'fate'])
+  if ((which.includes('all') && id !== 'fate') || which.includes(id)) document.getElementById('w-' + id).classList.add('on');
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let lastGames = 0, lastChallengeAt = 0, pillTimer = null, resultTimer = null, showResultUntil = 0;
+
+function renderSession(s) {
+  const g = s.session.games;
+  const n = g.length;
+  $('s-games').textContent = n;
+  $('s-avg').textContent = n ? (g.reduce((a, x) => a + x.place, 0) / n).toFixed(2) : '–';
+  $('s-top4').textContent = n ? Math.round(100 * g.filter(x => x.place <= 4).length / n) + '%' : '–';
+  $('s-wins').textContent = g.filter(x => x.place === 1).length;
+  const recent = g.slice(-10);
+  $('s-history').innerHTML = recent.map((x, i) => {
+    const cls = x.place === 1 ? 'p1' : x.place <= 4 ? 'top' : 'bot';
+    const isNew = n > lastGames && i === recent.length - 1 ? ' new' : '';
+    return `<div class="chip ${cls}${isNew}">${x.place}</div>`;
+  }).join('');
+  lastGames = n;
+  $('s-rank').textContent = s.session.rank || '';
+  const max = s.session.rankMax || 100, prog = Math.min(s.session.rankProgress || 0, max);
+  $('s-rankbar').style.width = (100 * prog / max) + '%';
+  $('s-ranknum').textContent = `${prog}/${max}`;
+}
+
+function renderComp(s) {
+  $('c-title').textContent = s.comp.title || 'Current Comp';
+  const syn = s.comp.synergies || [];
+  $('c-list').innerHTML = syn.length ? syn.map(x => {
+    const cur = Number(x.cur) || 0, tgt = Number(x.target) || 1;
+    const pips = Array.from({ length: Math.min(tgt, 10) }, (_, i) => `<div class="pip ${i < cur ? 'on' : ''}"></div>`).join('');
+    return `<div class="syn ${cur >= tgt ? 'done' : ''}"><div class="sname">${esc(x.name)}</div><div class="pips">${pips}</div><div class="count">${cur}/${tgt}</div></div>`;
+  }).join('') : '<div class="empty">Scouting the lobby…</div>';
+}
+
+function renderPredict(s, event) {
+  const p = s.prediction, box = $('p-panel'), wrap = $('w-predict');
+  const wantOn = which.includes('all') || which.includes('predict');
+  if (event?.type === 'predictionResult') { showResultUntil = Date.now() + 15000; clearTimeout(resultTimer); resultTimer = setTimeout(() => renderPredict(window.__s), 15100); }
+
+  if (p.open) {
+    const t = p.total || 0, pct = k => t ? Math.round(100 * p.tally[k] / t) : 0;
+    const opt = (k, label) => `<div class="opt ${k}"><div class="row"><span>${label}<small>!${k}</small></span><span>${pct(k)}%</span></div><div class="bar"><i style="width:${pct(k)}%"></i></div></div>`;
+    box.innerHTML = `<span class="tag"><span>Live prediction</span></span>
+      <div class="p-title">Where will I finish?</div>
+      <div class="p-hint">Type <code>!top1</code> <code>!top4</code> or <code>!bot4</code> in chat</div>
+      ${opt('top1', '1st place · 3 pts')}${opt('top4', 'Top 4 · 1 pt')}${opt('bot4', 'Bottom 4 · 1 pt')}
+      <div class="p-foot">${t} vote${t === 1 ? '' : 's'}</div>`;
+    if (event?.type === 'vote') box.insertAdjacentHTML('beforeend', `<div class="toast">${esc(event.name)} → ${esc(event.choice)}</div>`);
+  } else if (p.lastResult && Date.now() < showResultUntil) {
+    const r = p.lastResult;
+    box.innerHTML = `<span class="tag"><span>Prediction result</span></span>
+      <div style="display:flex; align-items:flex-end; gap:18px; margin-top:10px">
+        <div class="result-place">#${r.place}</div>
+        <div style="padding-bottom:10px"><div class="p-title" style="margin:0">${r.winnerCount}/${r.total} correct</div></div>
+      </div>
+      <div class="winners">${r.winners.map(w => `<span>${esc(w.name)}</span>`).join('')}${r.winnerCount > r.winners.length ? `<span>+${r.winnerCount - r.winners.length} more</span>` : ''}</div>`;
+  } else if (s.match && (s.match.fate || s.match.cards.length)) {
+    box.innerHTML = fateHtml(s);
+  } else if (s.overlay.showLeaderboard && s.leaderboardTop.length) {
+    box.innerHTML = `<span class="tag"><span>Top predictors</span></span><div class="p-title">Leaderboard</div>` +
+      s.leaderboardTop.map((r, i) => `<div class="lb-row"><span class="pos">${i + 1}</span><span class="nm">${esc(r.name)}</span><span class="pts">${r.pts} ${r.pts === 1 ? 'PT' : 'PTS'}</span></div>`).join('');
+  } else { wrap.style.visibility = 'hidden'; return; }
+  wrap.style.visibility = wantOn ? 'visible' : 'hidden';
+}
+
+let lastFate = null, lastPickCount = 0;
+function fateHtml(s) {
+  const m = s.match, f = FATES.find(x => x.id === m.fate);
+  const spin = m.fate && m.fate !== lastFate ? ' spin' : '';
+  const n = Math.max(3, m.cards.length);
+  const rows = Array.from({ length: n }, (_, i) => {
+    const c = m.cards[i];
+    const isNew = c && i === m.cards.length - 1 && m.cards.length > lastPickCount ? ' new' : '';
+    const cm = c && c.name.match(/^(.*?)\s*\((.+)\)$/); // "Lancelot's Power (Lancelot commander)" -> name + small line
+    const label = cm ? `${esc(cm[1])}<small>${esc(cm[2])}</small>` : c ? esc(c.name) : '';
+    return c ? `<div class="gg-row q-${c.color}${isNew}"><span class="q"></span><span class="r">${i + 1}</span><span class="n">${label}</span></div>`
+             : `<div class="gg-row empty"><span class="q"></span><span class="r">${i + 1}</span><span class="n">–</span></div>`;
+  }).join('');
+  return `<span class="tag"><span>Wheel of Fate</span></span>` +
+    (f ? `<div class="fate-top"><img class="${spin}" src="fate/${f.id}.png" alt=""><div><div class="fate-name">${esc(f.name)}</div><div class="fate-desc">${esc(f.desc)}</div></div></div>`
+       : `<div class="fate-none">Spinning the wheel…</div>`) +
+    `<div class="gg-label">My Go Go cards</div>${rows}`;
+}
+function renderFate(s) {
+  if (which.includes('fate')) $('fate-panel').innerHTML = fateHtml(s);
+  lastFate = s.match?.fate;
+  lastPickCount = (s.match?.cards || []).length;
+}
+function renderChallenge(s) {
+  const a = s.challenges.active, box = $('ch-box');
+  if (!a) { box.innerHTML = ''; return; }
+  const fresh = a.at !== lastChallengeAt;
+  lastChallengeAt = a.at;
+  const big = () => `<div class="panel ch-big"><div class="ch-head">⚡ Gift challenge ⚡</div><div class="ch-text">${esc(a.text)}</div><div class="ch-by">from ${esc(a.by)}</div></div>`;
+  const pill = () => `<div class="ch-pill"><b>Challenge</b>${esc(a.text)}</div>`;
+  if (fresh && Date.now() - a.at < 9000) {
+    box.innerHTML = big();
+    clearTimeout(pillTimer);
+    pillTimer = setTimeout(() => { if (window.__s?.challenges.active?.at === a.at) box.innerHTML = pill(); }, 8000);
+  } else if (!box.firstElementChild || fresh) box.innerHTML = pill();
+}
+
+function render(s, event) {
+  window.__s = s;
+  renderSession(s); renderComp(s); renderPredict(s, event); renderFate(s); renderChallenge(s);
+}
+
+function connect() {
+  const es = new EventSource('/events');
+  es.onmessage = (m) => { const d = JSON.parse(m.data); render(d.state, d.event); };
+  es.onerror = () => { es.close(); setTimeout(connect, 2000); };
+}
+connect();
+</script>
+</body>
+</html>

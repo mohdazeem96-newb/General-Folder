@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>ZTX HUD · Control Panel</title>
+<link rel="icon" href="logo.jpg">
+<style>
+  :root { --bg:#06122e; --card:#0d1f4a; --line:#1f3570; --blue:#2f6bff; --hot:#ff4a1c; --gold:#ffc83d; --txt:#eaf0ff; --mut:#9fb0d8; --good:#22d3a6; --bad:#ff4d6d; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:16px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+  header { position:sticky; top:0; z-index:5; background:linear-gradient(90deg,#0b1f4d,#06122e); padding:12px 16px; display:flex; align-items:center; gap:12px; border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:20px; font-weight:800; letter-spacing:.5px; flex:1; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--bad); display:inline-block; margin-right:6px; }
+  .dot.ok { background:var(--good); }
+  .status { font-size:13px; color:var(--mut); }
+  main { max-width:760px; margin:0 auto; padding:14px; display:grid; gap:14px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; }
+  h2 { margin:0 0 10px; font-size:15px; text-transform:uppercase; letter-spacing:1.2px; color:var(--mut); display:flex; justify-content:space-between; align-items:center; }
+  h2 small { text-transform:none; letter-spacing:0; color:var(--txt); font-weight:600; }
+  button { font:inherit; font-weight:700; border:0; border-radius:10px; padding:10px 14px; background:#20356b; color:var(--txt); cursor:pointer; }
+  button:active { transform:scale(.97); }
+  button.primary { background:var(--blue); }
+  button.hot { background:var(--hot); }
+  button.ghost { background:transparent; border:1px solid var(--line); color:var(--mut); }
+  .places { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  .places button { font-size:28px; padding:14px 0; }
+  .places button.p1 { background:linear-gradient(135deg,#ffd44d,#ff9a1f); color:#2a1600; }
+  .places button.top { background:var(--blue); }
+  .places button.bot { background:#4a1f3a; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+  .row > * { flex:1 1 auto; }
+  input, textarea { font:inherit; color:var(--txt); background:#081633; border:1px solid var(--line); border-radius:10px; padding:9px 10px; width:100%; }
+  textarea { min-height:140px; resize:vertical; }
+  label { font-size:13px; color:var(--mut); display:block; margin-bottom:4px; }
+  .syn { display:grid; grid-template-columns: 1fr auto auto auto auto auto; gap:6px; align-items:center; margin-bottom:6px; }
+  .syn button { padding:8px 12px; }
+  .syn .n { min-width:44px; text-align:center; font-weight:800; font-size:18px; }
+  .presets { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .presets span { display:inline-flex; background:#16295a; border-radius:99px; overflow:hidden; }
+  .presets span button { border-radius:0; padding:6px 12px; background:transparent; font-weight:600; }
+  .tally { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; text-align:center; margin-top:10px; }
+  .tally div { background:#081633; border-radius:10px; padding:8px; }
+  .tally b { display:block; font-size:24px; }
+  .pill { display:inline-block; padding:3px 10px; border-radius:99px; font-size:13px; font-weight:700; }
+  .pill.open { background:var(--good); color:#00261b; } .pill.closed { background:#2a3a66; color:var(--mut); }
+  .fates { display:grid; grid-template-columns:repeat(auto-fill,minmax(64px,1fr)); gap:8px; }
+  .fates button { padding:4px; background:transparent; border:2px solid transparent; border-radius:14px; display:flex; flex-direction:column; align-items:center; gap:2px; font-size:11px; font-weight:600; color:var(--mut); line-height:1.1; }
+  .fates button img { width:52px; height:52px; border-radius:50%; }
+  .fates button.sel { border-color:var(--gold); color:var(--txt); background:#16295a; }
+  .picks { display:grid; gap:6px; margin:12px 0; }
+  .pk { display:flex; align-items:center; gap:10px; background:#081633; border-radius:10px; padding:8px 8px 8px 0; overflow:hidden; font-weight:700; }
+  .pk i, .res i { width:6px; align-self:stretch; border-radius:0 3px 3px 0; }
+  .pk span { flex:1; } .pk b { color:var(--mut); width:18px; text-align:right; }
+  .pk button { padding:6px 10px; }
+  .pk.empty { color:var(--mut); font-weight:500; }
+  .c-orange { background:#ff8a1f; } .c-purple { background:#a855f7; } .c-blue { background:#3b82f6; }
+  .filters { display:flex; gap:6px; margin:8px 0; }
+  .filters button { flex:1; padding:7px; font-size:14px; }
+  .filters button.sel { outline:2px solid var(--txt); }
+  .filters .f-orange { background:#8a4a10; } .filters .f-purple { background:#5b2590; } .filters .f-blue { background:#1e4fd0; } .filters .f-all { background:#20356b; }
+  .results { display:grid; gap:6px; max-height:360px; overflow:auto; }
+  .res { display:flex; gap:10px; text-align:left; padding:8px 10px 8px 0; background:#081633; font-weight:700; }
+  .res div small { display:block; color:var(--mut); font-weight:500; font-size:13px; margin-top:2px; }
+  .links code { display:block; background:#081633; padding:8px 10px; border-radius:8px; margin:4px 0 10px; font-size:13px; word-break:break-all; cursor:pointer; }
+  .hint { font-size:13px; color:var(--mut); margin-top:8px; }
+  details summary { cursor:pointer; color:var(--mut); font-weight:700; }
+</style>
+</head>
+<body>
+<header>
+  <img src="logo.jpg" alt="" style="width:34px;height:34px;border-radius:50%"><h1>ZTX HUD</h1>
+  <div class="status"><span class="dot" id="tfdot"></span><span id="tf">TikFinity…</span></div>
+</header>
+<main>
+
+  <section>
+    <h2>Wheel of Fate <small id="fatename">not set</small></h2>
+    <div class="fates" id="fates"></div>
+    <div class="picks" id="picks"></div>
+    <input id="q" type="search" placeholder="Search Go Go card…" oninput="renderResults()" autocomplete="off">
+    <div class="filters" id="filters"></div>
+    <div class="results" id="results"></div>
+    <div class="row">
+      <button class="ghost" onclick="confirm('Clear Wheel of Fate and Go Go cards?') && act({type:'newMatch'})">Clear match</button>
+    </div>
+    <div class="hint">Tap the Wheel of Fate icon at the start of the match. After each Go Go card pick in game, search and tap the card: it appears top right in its colour. Picking the first card also locks prediction votes. Everything clears when you enter your placement.</div>
+  </section>
+
+  <section>
+    <h2>Game finished, I placed… <small id="sessline">0 games</small></h2>
+    <div class="places" id="places"></div>
+    <div class="row">
+      <button class="ghost" onclick="act({type:'undoGame'})">↶ Undo last</button>
+      <button class="ghost" onclick="confirm('Start a new session? Clears today\'s games.') && act({type:'resetSession'})">New session</button>
+    </div>
+    <div class="hint">Tapping a placement also closes any open prediction and scores it.</div>
+  </section>
+
+  <section>
+    <h2>Prediction <span class="pill closed" id="ppill">Closed</span></h2>
+    <div class="row">
+      <button class="primary" onclick="act({type:'openPrediction'})">▶ Open voting</button>
+      <button onclick="act({type:'closePrediction'})">⏸ Lock votes</button>
+      <button class="ghost" onclick="act({type:'cancelPrediction'})">✕ Cancel</button>
+    </div>
+    <div class="tally"><div>1st<b id="t1">0</b></div><div>Top 4<b id="t4">0</b></div><div>Bot 4<b id="t8">0</b></div></div>
+    <div class="row">
+      <button onclick="act({type:'toggleLeaderboard'})" id="lbbtn">Show leaderboard</button>
+      <button class="ghost" onclick="confirm('Reset the all-time leaderboard?') && act({type:'resetLeaderboard'})">Reset leaderboard</button>
+    </div>
+    <div class="hint">Tip: open voting during the first few rounds, then lock before things get obvious.</div>
+  </section>
+
+
+  <section>
+    <h2>Current comp</h2>
+    <label>Title</label>
+    <input id="ctitle" placeholder="e.g. Mage Burst">
+    <div style="margin-top:10px" id="synlist"></div>
+    <div class="row">
+      <button onclick="addSyn()">+ Synergy</button>
+      <button class="primary" onclick="pushComp()">Update overlay</button>
+      <button class="ghost" onclick="savePreset()">★ Save as preset</button>
+    </div>
+    <div class="presets" id="presets"></div>
+    <div class="hint">Use + / − during the game: the overlay updates instantly.</div>
+  </section>
+
+  <section>
+    <h2>Rank</h2>
+    <div class="row">
+      <div style="flex:2"><label>Rank name</label><input id="rname"></div>
+      <div><label>Progress</label><input id="rprog" type="number"></div>
+      <div><label>Max</label><input id="rmax" type="number"></div>
+    </div>
+    <div class="row"><button class="primary" onclick="act({type:'setRank', rank:$('rname').value, rankProgress:$('rprog').value, rankMax:$('rmax').value})">Update rank</button></div>
+  </section>
+
+  <section>
+    <h2>Gift challenges <small id="chactive"></small></h2>
+    <div class="row">
+      <button class="hot" onclick="act({type:'triggerChallenge'})">🎲 Random challenge</button>
+      <button class="ghost" onclick="act({type:'clearChallenge'})">✓ Challenge done</button>
+    </div>
+    <div class="row">
+      <div><label>Gift value that triggers a challenge (coins/diamonds)</label><input id="chmin" type="number"></div>
+    </div>
+    <label style="margin-top:10px">Challenges (one per line)</label>
+    <textarea id="chlist"></textarea>
+    <div class="row"><button class="primary" onclick="act({type:'setChallenges', minDiamonds:$('chmin').value, list:$('chlist').value.split('\n').map(s=>s.trim()).filter(Boolean)})">Save challenges</button></div>
+  </section>
+
+  <section>
+    <details>
+      <summary>Test without going live</summary>
+      <div class="row">
+        <input id="tuser" placeholder="viewer name" value="test_viewer">
+        <button onclick="testVote('!top1')">!top1</button>
+        <button onclick="testVote('!top4')">!top4</button>
+        <button onclick="testVote('!bot4')">!bot4</button>
+      </div>
+      <div class="row"><button onclick="act({type:'testGift', user:$('tuser').value, diamonds:99999})">Send fake big gift</button></div>
+    </details>
+  </section>
+
+  <section class="links">
+    <h2>Overlay links (tap to copy)</h2>
+    <label>Session bar · size 1080 × 200</label><code data-w="session"></code>
+    <label>Camera frame · same size as your camera source, on top of it</label><code data-w="cam"></code>
+    <label>Prediction / leaderboard · size 460 × 350</label><code data-w="predict"></code>
+    <label>Comp strip · size 1080 × 140</label><code data-w="comp"></code>
+    <label>Gift challenge pop-up · size 1080 × 400</label><code data-w="challenge"></code>
+    <label>Full layout preview with TikTok safe zones</label><code data-w="all&demo&guides"></code>
+  </section>
+</main>
+
+<script src="fates.js"></script>
+<script src="cards.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let S = null, comp = { title: '', synergies: [] }, compDirty = false, formsFilled = false;
+const act = (a) => fetch('/api/action', { method: 'POST', body: JSON.stringify(a) });
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+$('places').innerHTML = [1,2,3,4,5,6,7,8].map(n => `<button class="${n===1?'p1':n<=4?'top':'bot'}" onclick="act({type:'addGame',place:${n}})">${n}</button>`).join('');
+document.querySelectorAll('.links code').forEach(c => {
+  const host = location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? location.host : 'localhost:' + location.port;
+  c.textContent = `http://${host}/overlay.html?w=${c.dataset.w}`;
+  c.onclick = () => { navigator.clipboard?.writeText(c.textContent); c.style.outline = '2px solid #22d3a6'; setTimeout(() => c.style.outline = '', 600); };
+});
+
+// ----- Wheel of Fate & Go Go cards -----
+let colorFilter = 'all';
+$('fates').innerHTML = FATES.map(f => `<button data-id="${f.id}" onclick="pickFate('${f.id}')"><img src="fate/${f.id}.png" alt="">${f.name}</button>`).join('');
+$('filters').innerHTML = ['all', 'orange', 'purple', 'blue'].map(c => `<button class="f-${c}" data-c="${c}" onclick="colorFilter='${c}';renderResults()">${c[0].toUpperCase() + c.slice(1)}</button>`).join('');
+function pickFate(id) { act({ type: 'setFate', fate: S?.match?.fate === id ? null : id }); }
+const norm = t => t.toLowerCase().normalize('NFKD').replace(/[^a-z0-9ⅰ-ⅻ ]/g, '');
+function renderResults() {
+  document.querySelectorAll('#filters button').forEach(b => b.classList.toggle('sel', b.dataset.c === colorFilter));
+  const q = norm($('q').value.trim());
+  const list = CARDS.map((c, i) => ({ ...c, i })).filter(c => (colorFilter === 'all' || c.c === colorFilter) && (!q || norm(c.n).includes(q)));
+  $('results').innerHTML = list.slice(0, 40).map(c => `<button class="res" onclick="addCard(${c.i})"><i class="c-${c.c}"></i><div>${esc(c.n)}<small>${esc(c.t)}</small></div></button>`).join('')
+    + (list.length > 40 ? `<div class="hint">${list.length - 40} more: type to narrow down</div>` : '')
+    + (!list.length ? '<div class="hint">No card found</div>' : '');
+}
+function addCard(i) { const c = CARDS[i]; act({ type: 'addCard', name: c.n, color: c.c }); $('q').value = ''; renderResults(); }
+function syncFate(s) {
+  const f = FATES.find(x => x.id === s.match.fate);
+  $('fatename').textContent = f ? f.name : 'not set';
+  document.querySelectorAll('#fates button').forEach(b => b.classList.toggle('sel', b.dataset.id === s.match.fate));
+  const n = Math.max(3, s.match.cards.length);
+  $('picks').innerHTML = Array.from({ length: n }, (_, i) => {
+    const c = s.match.cards[i];
+    return c ? `<div class="pk"><i class="c-${c.color}"></i><b>${i + 1}</b><span>${esc(c.name)}</span><button class="ghost" onclick="act({type:'removeCard',index:${i}})">✕</button></div>`
+             : `<div class="pk empty"><i></i><b>${i + 1}</b><span>not picked yet</span></div>`;
+  }).join('');
+}
+renderResults();
+
+function testVote(cmd) { act({ type: 'testChat', user: $('tuser').value || 'test_viewer', comment: cmd }); }
+
+// ----- comp editor -----
+function renderSyn() {
+  $('synlist').innerHTML = comp.synergies.map((s, i) => `
+    <div class="syn">
+      <input value="${esc(s.name)}" placeholder="Synergy name" oninput="comp.synergies[${i}].name=this.value">
+      <button onclick="bump(${i},-1)">−</button>
+      <span class="n">${s.cur}/${s.target}</span>
+      <button onclick="bump(${i},1)">+</button>
+      <button class="ghost" title="Change target" onclick="setTarget(${i})">🎯</button>
+      <button class="ghost" onclick="comp.synergies.splice(${i},1);renderSyn();pushComp()">✕</button>
+    </div>`).join('');
+}
+function addSyn() { if (comp.synergies.length < 6) { comp.synergies.push({ name: '', cur: 0, target: 4 }); renderSyn(); } }
+function bump(i, d) { const s = comp.synergies[i]; s.cur = Math.max(0, Math.min(10, s.cur + d)); renderSyn(); pushComp(); }
+function setTarget(i) { const v = prompt('Target count for ' + (comp.synergies[i].name || 'this synergy') + '?', comp.synergies[i].target); if (v) { comp.synergies[i].target = Math.max(1, Math.min(10, +v || 1)); renderSyn(); pushComp(); } }
+function pushComp() { comp.title = $('ctitle').value; act({ type: 'setComp', title: comp.title, synergies: comp.synergies }); }
+function savePreset() {
+  const title = $('ctitle').value.trim(); if (!title) return alert('Give the comp a title first');
+  act({ type: 'savePreset', preset: { title, synergies: comp.synergies.map(s => ({ name: s.name, cur: 0, target: s.target })) } });
+}
+function loadPreset(i) { const p = S.compPresets[i]; comp = structuredClone(p); $('ctitle').value = p.title; renderSyn(); pushComp(); }
+
+// ----- live state -----
+function render(s) {
+  S = s;
+  const tf = s.status.tikfinity;
+  $('tfdot').className = 'dot' + (tf === 'connected' ? ' ok' : '');
+  $('tf').textContent = 'TikFinity: ' + tf;
+  const g = s.session.games;
+  $('sessline').textContent = `${g.length} games · last: ${g.slice(-5).map(x => x.place).join(' ') || '–'}`;
+  $('ppill').textContent = s.prediction.open ? 'Voting open' : 'Closed';
+  $('ppill').className = 'pill ' + (s.prediction.open ? 'open' : 'closed');
+  $('t1').textContent = s.prediction.tally.top1; $('t4').textContent = s.prediction.tally.top4; $('t8').textContent = s.prediction.tally.bot4;
+  $('lbbtn').textContent = s.overlay.showLeaderboard ? 'Hide leaderboard' : 'Show leaderboard';
+  syncFate(s);
+  $('chactive').textContent = s.challenges.active ? 'Active: ' + s.challenges.active.text : '';
+  $('presets').innerHTML = s.compPresets.map((p, i) => `<span><button onclick="loadPreset(${i})">${esc(p.title)}</button><button onclick="act({type:'deletePreset',title:${esc(JSON.stringify(p.title))}})">✕</button></span>`).join('');
+  if (!formsFilled) {
+    formsFilled = true;
+    comp = structuredClone(s.comp); $('ctitle').value = comp.title; renderSyn();
+    $('rname').value = s.session.rank; $('rprog').value = s.session.rankProgress; $('rmax').value = s.session.rankMax;
+    $('chmin').value = s.challenges.minDiamonds; $('chlist').value = s.challenges.list.join('\n');
+  }
+}
+function connect() {
+  const es = new EventSource('/events');
+  es.onmessage = m => render(JSON.parse(m.data).state);
+  es.onerror = () => { es.close(); $('tf').textContent = 'Server offline – is server.js running?'; setTimeout(connect, 2000); };
+}
+connect();
+</script>
+</body>
+</html>
