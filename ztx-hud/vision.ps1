@@ -13,6 +13,14 @@
 param([switch]$Test)
 
 $ErrorActionPreference = 'Stop'
+trap {
+  Write-Host ''
+  Write-Host ('  ZTX Vision could not start: ' + $_.Exception.Message) -ForegroundColor Red
+  Write-Host ('  (line ' + $_.InvocationInfo.ScriptLineNumber + ')') -ForegroundColor DarkGray
+  Write-Host '  Take a photo/screenshot of this window and send it to Claude.' -ForegroundColor Yellow
+  Read-Host '  Press Enter to close'
+  exit 1
+}
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Api  = 'http://localhost:3939/api/vision'
 $host.UI.RawUI.WindowTitle = 'ZTX Vision (keep open)'
@@ -58,25 +66,26 @@ public static class ZtxVision {
     return new Rectangle(px, py, pw, ph);
   }
 
-  // Crop + keep only text-coloured pixels (black text on white) + scale 2x for better OCR.
-  public static Bitmap Prepare(Bitmap src, Rectangle r, string mode, int level) {
+  // Crop + keep only text-coloured pixels (black text on white) + scale up (normally 2x) for better OCR.
+  // Windows OCR refuses images bigger than its limit, so the scale shrinks for wide areas / big screens.
+  public static Bitmap Prepare(Bitmap src, Rectangle r, string mode, int level, double scale) {
     int stride; byte[] buf = Read(src, r, out stride);
-    int ow = r.Width * 2, oh = r.Height * 2;
+    int ow = Math.Max(1, (int)(r.Width * scale)), oh = Math.Max(1, (int)(r.Height * scale));
     Bitmap outB = new Bitmap(ow, oh, PixelFormat.Format32bppArgb);
     BitmapData od = outB.LockBits(new Rectangle(0, 0, ow, oh), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
     int os = od.Stride; byte[] ob = new byte[os * oh];
-    for (int y = 0; y < r.Height; y++) {
-      for (int x = 0; x < r.Width; x++) {
+    for (int oy = 0; oy < oh; oy++) {
+      int y = Math.Min(r.Height - 1, (int)(oy / scale));
+      for (int ox = 0; ox < ow; ox++) {
+        int x = Math.Min(r.Width - 1, (int)(ox / scale));
         int i = y * stride + x * 4; int b = buf[i], g = buf[i + 1], rr = buf[i + 2];
         bool keep;
         if (mode == "white") keep = Math.Min(rr, Math.Min(g, b)) >= level;
         else if (mode == "notblue") keep = rr - b > level && rr > 110;
         else keep = 0.299 * rr + 0.587 * g + 0.114 * b > level; // bright
         byte v = keep ? (byte)0 : (byte)255;
-        for (int dy = 0; dy < 2; dy++) for (int dx = 0; dx < 2; dx++) {
-          int o = (y * 2 + dy) * os + (x * 2 + dx) * 4;
-          ob[o] = v; ob[o + 1] = v; ob[o + 2] = v; ob[o + 3] = 255;
-        }
+        int o = oy * os + ox * 4;
+        ob[o] = v; ob[o + 1] = v; ob[o + 2] = v; ob[o + 3] = 255;
       }
     }
     Marshal.Copy(ob, 0, od.Scan0, ob.Length); outB.UnlockBits(od);
@@ -126,6 +135,8 @@ function Await($op, [Type]$type) {
 }
 $Ocr = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new('en-US'))
 if (-not $Ocr) { $Ocr = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
+$OcrMax = 2600
+try { $OcrMax = [int][Windows.Media.Ocr.OcrEngine]::MaxImageDimension } catch { }
 if (-not $Ocr) {
   Write-Host ''
   Write-Host '  Windows text recognition (OCR) for English is not installed.' -ForegroundColor Red
@@ -157,11 +168,12 @@ $saved = 0
 Write-Host ''
 Write-Host '  ZTX Vision is watching the game screen' -ForegroundColor Cyan
 Write-Host '  It only reads the screen: it never clicks or types.' -ForegroundColor Gray
+$sz = [ZtxVision]::Capture(); Write-Host ("  Screen: {0} x {1}" -f $sz.Width, $sz.Height) -ForegroundColor Gray; $sz.Dispose()
 if ($Test) { Write-Host "  TEST MODE: saving what it sees to $Debug" -ForegroundColor Yellow }
 Write-Host '  Minimise this window, but keep it open while streaming.' -ForegroundColor Gray
 Write-Host ''
 
-$darkFrames = 0; $serverDown = 0; $frameNo = 0
+$darkFrames = 0; $serverDown = 0; $frameNo = 0; $lastErr = ''
 $clicks = New-Object System.Collections.ArrayList
 $wasDown = $false
 
@@ -183,7 +195,8 @@ while ($true) {
     foreach ($r in $Regions) {
       $b = $r.spec.box
       $rect = [ZtxVision]::Box($shot, $b[0], $b[1], $b[2], $b[3])
-      $img = [ZtxVision]::Prepare($shot, $rect, [string]$r.spec.mode, [int]$r.spec.level)
+      $scale = [Math]::Min(2.0, ($OcrMax - 8) / [double][Math]::Max($rect.Width, $rect.Height))
+      $img = [ZtxVision]::Prepare($shot, $rect, [string]$r.spec.mode, [int]$r.spec.level, $scale)
       $res = Read-Text $img
       $lines = @()
       foreach ($ln in $res.Lines) {
@@ -193,8 +206,8 @@ while ($true) {
           $x0 = [Math]::Min($x0, $br.X); $y0 = [Math]::Min($y0, $br.Y)
           $x1 = [Math]::Max($x1, $br.X + $br.Width); $y1 = [Math]::Max($y1, $br.Y + $br.Height)
         }
-        # back to screen pixels (image was scaled 2x), then to fractions of the screen
-        $px = $rect.X + $x0 / 2; $py = $rect.Y + $y0 / 2; $pw = ($x1 - $x0) / 2; $ph = ($y1 - $y0) / 2
+        # back to screen pixels (image was scaled up), then to fractions of the screen
+        $px = $rect.X + $x0 / $scale; $py = $rect.Y + $y0 / $scale; $pw = ($x1 - $x0) / $scale; $ph = ($y1 - $y0) / $scale
         $line = @{ text = $ln.Text; x = $px / $W; y = $py / $H; w = $pw / $W; h = $ph / $H }
         if ($r.spec.color) {
           $c = [ZtxVision]::AvgColor($shot, (New-Object System.Drawing.Rectangle ([int]$px - 6), ([int]$py - 6), ([int]$pw + 12), ([int]$ph + 12)))
@@ -236,7 +249,9 @@ while ($true) {
     foreach ($k in @($prepared.Keys)) { $prepared[$k].Dispose() }
     if ($reply -and $reply.off -and -not $Test) { Start-Sleep -Seconds 4 }  # turned off in the control panel
   } catch {
-    Write-Host ("  Problem reading the screen: " + $_.Exception.Message) -ForegroundColor Red
+    $msg = "  Problem reading the screen: " + $_.Exception.Message + " (line " + $_.InvocationInfo.ScriptLineNumber + ")"
+    if ($msg -ne $lastErr) { Write-Host $msg -ForegroundColor Red; $lastErr = $msg }
+    try { Add-Content -Path (Join-Path $Here 'vision-errors.txt') -Value ((Get-Date -Format 'HH:mm:ss') + $msg) } catch { }
     Start-Sleep -Seconds 2
   } finally {
     if ($shot) { $shot.Dispose() }
