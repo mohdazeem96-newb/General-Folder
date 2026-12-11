@@ -220,7 +220,8 @@ while ($true) {
       if ($Test) { $prepared[$r.name] = $img } else { $img.Dispose() }
     }
 
-    $frame = @{ regions = $regionsOut; clicks = @($clicks) }
+    $sentClicks = @($clicks)
+    $frame = @{ regions = $regionsOut; clicks = $sentClicks }
     $clicks.Clear()
     $json = $frame | ConvertTo-Json -Depth 6 -Compress
     $reply = $null
@@ -234,10 +235,15 @@ while ($true) {
       $serverDown++
     }
 
-    if ($Test -and $saved -lt 400) {
+    if ($Test) {
+      # the text log keeps going all session; pictures stop after about 600 files
       $texts = ($regionsOut.GetEnumerator() | Where-Object { $_.Value.Count } | ForEach-Object { "$($_.Key): " + (($_.Value | ForEach-Object { $_.text }) -join ' / ') }) -join '  |  '
+      if ($sentClicks.Count) { $texts += '  |  clicks: ' + (($sentClicks | ForEach-Object { '{0:0.00},{1:0.00}' -f $_.x, $_.y }) -join ' ') }
+      if ($reply -and $reply.save) { $texts += '  |  SERVER: ' + [string]$reply.save }
       if ($texts) { Add-Content -Path (Join-Path $Debug 'log.txt') -Value ("{0}  #{1}  {2}" -f (Get-Date -Format 'HH:mm:ss'), $frameNo, $texts) -Encoding UTF8 }
-      $tag = if ($reply -and $reply.save) { [string]$reply.save } elseif ($frameNo % 20 -eq 0) { 'sample' } else { $null }
+    }
+    if ($Test -and $saved -lt 600) {
+      $tag = if ($reply -and $reply.save) { [string]$reply.save } elseif ($frameNo % 30 -eq 0) { 'sample' } else { $null }
       if ($tag) {
         $stamp = '{0}-{1}-{2}' -f (Get-Date -Format 'HHmmss'), $frameNo, $tag
         $small = New-Object System.Drawing.Bitmap $shot, ([int]($ScreenW / 2)), ([int]($ScreenH / 2))

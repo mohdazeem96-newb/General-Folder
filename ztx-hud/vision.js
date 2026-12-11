@@ -39,11 +39,12 @@ const FATE_TEXT = {
 const ROMAN = { 'Ⅰ': ' i', 'Ⅱ': ' ii', 'Ⅲ': ' iii', 'Ⅳ': ' iv', 'Ⅴ': ' v' };
 function norm(s) {
   return String(s || '').replace(/[ⅠⅡⅢⅣⅤ]/g, c => ROMAN[c]).toLowerCase()
-    .replace(/['’`´]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    .replace(/['’`´]/g, '').replace(/\s*[+＋]/g, ' plus ').replace(/[^a-z0-9]+/g, ' ').trim();
 }
 // OCR often turns roman numerals into l / 1 / | / ]
 function normOcr(s) {
-  return norm(String(s || '').replace(/[|\]\[!]/g, 'I'))
+  // OCR often reads the "+" at the end of a card name ("Experienced Shuffle+") as * or #
+  return norm(String(s || '').replace(/[|\]\[!]/g, 'I').replace(/\s*[*#‡†]\s*$/, '+'))
     .split(' ').map(t => (/^[il1]{1,3}$/.test(t) ? 'i'.repeat(t.length) : t)).join(' ');
 }
 function lev(a, b) {
@@ -110,14 +111,19 @@ function matchFate(text) {
 
 // ---------- placement ----------
 function readOrdinal(text) {
-  let t = String(text || '').replace(/\s+/g, '').toLowerCase()
-    .replace(/[\/]/g, '7')                     // italic 7 is often read as "/"
-    .replace(/[til|!](?=st)/g, '1').replace(/z(?=nd)/g, '2').replace(/s(?=th)/g, '5').replace(/b(?=th)/g, '6');
-  const m = t.match(/([1-8])(st|nd|rd|th)/);
-  if (!m) return null;
-  const n = +m[1], suf = m[2];
-  const ok = (n === 1 && suf === 'st') || (n === 2 && suf === 'nd') || (n === 3 && suf === 'rd') || (n >= 4 && suf === 'th');
-  return ok ? n : null;
+  // the place must be a word of its own ("7th", "1st"), so words like "History" are not read as "1st"
+  const words = String(text || '').toLowerCase()
+    .replace(/(\S)\s+(st|nd|rd|th)\b/g, '$1$2')   // "7 th" -> "7th"
+    .split(/[\s,.:;'"()·•\-]+/).filter(Boolean);
+  for (let w of words) {
+    w = w.replace(/(st|nd|rd|th)[!?]+$/, '$1').replace(/^\//, '7')                        // italic 7 is often read as "/"
+      .replace(/^[til|!](?=st$)/, '1').replace(/^z(?=nd$)/, '2').replace(/^s(?=th$)/, '5').replace(/^b(?=th$)/, '6');
+    const m = w.match(/^([1-8])(st|nd|rd|th)$/);
+    if (!m) continue;
+    const n = +m[1], suf = m[2];
+    if ((n === 1 && suf === 'st') || (n === 2 && suf === 'nd') || (n === 3 && suf === 'rd') || (n >= 4 && suf === 'th')) return n;
+  }
+  return null;
 }
 
 // ---------- the watcher ----------
@@ -144,7 +150,7 @@ function createVision({ act, getState, log }) {
   function addCard(card, how) {
     if (alreadyPicked(card.n)) return;
     act({ type: 'addCard', name: card.n, color: card.c, by: 'vision' });
-    v.lastAdd = { name: card.n, offer: v.offer ? v.offer.id : v.endedOfferId };
+    v.lastAdd = { name: card.n, offer: v.offer ? v.offer.id : v.endedOfferId, how };
     event(`Go Go card: ${card.n} (${how})`, { kind: 'card' });
   }
 
@@ -171,29 +177,38 @@ function createVision({ act, getState, log }) {
     const seenCards = lines(f, 'cards').map(l => ({ m: matchCard(l.text, l.color), x: l.x + l.w / 2, y: l.y + l.h / 2 })).filter(o => o.m);
     if (selecting) {
       v.placedLock = false;
-      if (!v.offer) { v.offer = { id: ++v.offerId, options: [], chosen: null, lastSeen: 0 }; out.save = 'offer'; }
+      if (!v.offer) { v.offer = { id: ++v.offerId, options: [], chosen: null, how: null, lastSeen: 0 }; out.save = 'offer'; }
       v.offer.lastSeen = Date.now();
-      if (seenCards.length) v.offer.options = seenCards.map(o => ({ card: o.m.card, x: o.x })); // refresh dice can change them
+      // keep one card per position; a refresh (dice) replaces the card at that position
+      for (const o of seenCards) {
+        const i = v.offer.options.findIndex(p => Math.abs(p.x - o.x) < 0.08);
+        if (i >= 0) v.offer.options[i] = { card: o.m.card, x: o.x }; else v.offer.options.push({ card: o.m.card, x: o.x });
+      }
       for (const c of f.clicks || []) {
         if (c.y < 0.15 || c.y > 0.78) continue; // refresh buttons sit below the cards
         const near = v.offer.options.map(o => ({ o, d: Math.abs(o.x - c.x) })).sort((a, b) => a.d - b.d)[0];
-        if (near && near.d < 0.14) v.offer.chosen = near.o.card;
+        if (near && near.d < 0.14 && v.offer.how !== 'stayed on screen') { v.offer.chosen = near.o.card; v.offer.how = 'your click'; }
       }
-    } else if (v.offer && Date.now() - v.offer.lastSeen > 1500) {
-      // the offer screen closed
-      if (v.offer.chosen) addCard(v.offer.chosen, 'your click');
-      else if (v.offer.options.length === 1) addCard(v.offer.options[0].card, 'only option');
-      v.lastOfferEnd = Date.now(); v.endedOfferId = v.offer.id;
-      v.offer = null;
+    } else if (v.offer) {
+      // closing: the cards you did not pick fade out first, so a card left alone on screen is your pick
+      if (seenCards.length === 1) { v.offer.chosen = seenCards[0].m.card; v.offer.how = 'stayed on screen'; out.save = 'pick'; }
+      if (Date.now() - v.offer.lastSeen > 1500) {
+        if (v.offer.chosen) addCard(v.offer.chosen, v.offer.how);
+        else if (v.offer.options.length === 1) addCard(v.offer.options[0].card, 'only option');
+        else { event('Go Go card pick not seen: tap it in the panel'); out.save = 'pick-missed'; }
+        v.lastOfferEnd = Date.now(); v.endedOfferId = v.offer.id;
+        v.offer = null;
+      }
     }
 
-    // 2b) single big card shown right after picking: confirms the pick (or catches a pick made without a click)
-    if (!selecting && seenCards.length === 1 && Date.now() - v.lastOfferEnd < 12000) {
+    // 2b) single big card shown right after picking (e.g. a commander card reveal): confirms the pick,
+    //     catches a pick that was not seen, or corrects a guess made only from your click
+    if (!selecting && !v.offer && seenCards.length === 1 && Date.now() - v.lastOfferEnd < 12000) {
       const card = seenCards[0].m.card;
       v.reveal = v.reveal.name === card.n ? { name: card.n, n: v.reveal.n + 1 } : { name: card.n, n: 1 };
-      if (v.reveal.n === 2 && !alreadyPicked(card.n)) {
-        const guess = v.lastAdd; // a click-guess made for this same offer turned out wrong: swap it
-        if (guess && guess.offer === v.endedOfferId) {
+      const guess = v.lastAdd && v.lastAdd.offer === v.endedOfferId ? v.lastAdd : null;
+      if (v.reveal.n === 2 && !alreadyPicked(card.n) && (!guess || guess.how === 'your click')) {
+        if (guess) {
           const idx = getState().match.cards.findIndex(c => c.name === guess.name);
           if (idx >= 0) { act({ type: 'removeCard', index: idx }); event(`Corrected card: ${guess.name} → ${card.n}`); }
         }
