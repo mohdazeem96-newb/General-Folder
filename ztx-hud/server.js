@@ -40,6 +40,7 @@ const defaults = {
   settings: {
     vision: true,                      // let the screen reader (vision.ps1) update the overlays
     autoVote: true,                    // open prediction voting when the Wheel of Fate is set (match start)
+    voteLockSec: 120,                  // auto-opened voting locks itself after this many seconds (in case no card pick is detected)
     rankAuto: false,                   // add rank points from placement automatically
     rankPoints: [0, 0, 0, 0, 0, 0, 0, 0], // points for 1st..8th (use negative numbers for losses)
   },
@@ -116,7 +117,8 @@ function isCorrect(choice, place) {
   return false;
 }
 
-function openVoting() {
+function openVoting(auto) {
+  state.prediction.autoLockAt = auto && state.settings.voteLockSec > 0 ? Date.now() + state.settings.voteLockSec * 1000 : null;
   state.prediction.open = true; state.prediction.votes = {}; state.prediction.lastResult = null;
   push({ type: 'predictionOpen' });
 }
@@ -200,7 +202,7 @@ function act(a) {
     case 'setFate':
       state.match.fate = a.fate || null;
       // match start: open voting automatically (only if nothing has been picked yet this match)
-      if (state.match.fate && state.settings.autoVote && !state.prediction.open && !state.match.cards.length) openVoting();
+      if (state.match.fate && state.settings.autoVote && !state.prediction.open && !state.match.cards.length) openVoting(true);
       push({ type: 'fate' });
       break;
     case 'addCard':
@@ -217,6 +219,7 @@ function act(a) {
     case 'setSettings': {
       const st = state.settings;
       if ('autoVote' in a) st.autoVote = !!a.autoVote;
+      if ('voteLockSec' in a) st.voteLockSec = Math.max(0, Math.min(900, Number(a.voteLockSec) || 0));
       if ('vision' in a) st.vision = !!a.vision;
       if ('rankAuto' in a) st.rankAuto = !!a.rankAuto;
       if (Array.isArray(a.rankPoints)) st.rankPoints = Array.from({ length: 8 }, (_, i) => Math.round(Number(a.rankPoints[i]) || 0));
@@ -238,6 +241,11 @@ function act(a) {
 // ---------- screen reader ----------
 const vision = createVision({ act, getState: () => state, log: (m) => console.log('  ' + m) });
 let visionWasLive = false;
+setInterval(() => { // auto-opened voting locks itself after voteLockSec
+  const p = state.prediction;
+  if (p.open && p.autoLockAt && Date.now() > p.autoLockAt) { p.open = false; p.autoLockAt = null; save(); push({ type: 'predictionLocked' }); }
+}, 2000);
+
 setInterval(() => { // tell the panel when the screen reader starts / stops
   const live = vision.status().live;
   if (live !== visionWasLive) { visionWasLive = live; broadcast(); }

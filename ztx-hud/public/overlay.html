@@ -145,7 +145,10 @@
   .opt .bar { height: 18px; }
   .opt.top1 .bar > i { background: linear-gradient(90deg, #ffd44d, var(--hot-2)); }
   .opt.bot4 .bar > i { background: linear-gradient(90deg, #ff6b88, var(--bad)); }
-  .p-foot { margin-top: 8px; font: 700 22px var(--cond); color: var(--ice); opacity: .8; }
+  .p-foot { margin-top: 8px; font: 700 22px var(--cond); color: var(--ice); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .p-foot > span:last-child { opacity: .8; margin-left: auto; }
+  .p-fate { display: flex; align-items: center; gap: 8px; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .p-fate img { width: 32px; height: 32px; border-radius: 50%; flex: none; }
   .result-place { font: 110px/0.9 var(--display); color: var(--gold); }
   .winners { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
   .winners span { font: 700 20px var(--cond); background: rgba(34,211,166,.18); color: #b8ffe9; padding: 3px 10px; border-radius: 99px; }
@@ -315,7 +318,7 @@ function renderPredict(s, event) {
       <div class="p-title">Where will I finish?</div>
       <div class="p-hint">Type <code>!top1</code> <code>!top4</code> or <code>!bot4</code> in chat</div>
       ${opt('top1', '1st place · 3 pts')}${opt('top4', 'Top 4 · 1 pt')}${opt('bot4', 'Bottom 4 · 1 pt')}
-      <div class="p-foot">${t} vote${t === 1 ? '' : 's'}</div>`;
+      <div class="p-foot">${fateMini(s)}<span>${t} vote${t === 1 ? '' : 's'}</span></div>`;
     if (event?.type === 'vote') box.insertAdjacentHTML('beforeend', `<div class="toast">${esc(event.name)} → ${esc(event.choice)}</div>`);
   } else if (p.lastResult && Date.now() < showResultUntil) {
     const r = p.lastResult;
@@ -332,6 +335,12 @@ function renderPredict(s, event) {
       s.leaderboardTop.map((r, i) => `<div class="lb-row"><span class="pos">${i + 1}</span><span class="nm">${esc(r.name)}</span><span class="pts">${r.pts} ${r.pts === 1 ? 'PT' : 'PTS'}</span></div>`).join('');
   } else { wrap.style.visibility = 'hidden'; return; }
   wrap.style.visibility = wantOn ? 'visible' : 'hidden';
+}
+
+// small "Wheel of Fate" line shown inside the voting panel, so the fate is never hidden by voting
+function fateMini(s) {
+  const f = s.match && FATES.find(x => x.id === s.match.fate);
+  return f ? `<span class="p-fate"><img src="fate/${f.id}.png" alt="">${esc(f.name)}</span>` : '';
 }
 
 let lastFate = null, lastPickCount = 0;

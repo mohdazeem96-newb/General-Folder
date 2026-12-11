@@ -184,6 +184,7 @@ while ($true) {
   try {
     $shot = [ZtxVision]::Capture()
     $ScreenW = $shot.Width; $ScreenH = $shot.Height
+    if ($lastErr) { Write-Host '  Reading the screen again.' -ForegroundColor Green; $lastErr = '' }
 
     # some full-screen games capture as black: tell the user once
     if ([ZtxVision]::Brightness($shot) -lt 3) { $darkFrames++ } else { $darkFrames = 0 }
@@ -250,6 +251,9 @@ while ($true) {
     if ($reply -and $reply.off -and -not $Test) { Start-Sleep -Seconds 4 }  # turned off in the control panel
   } catch {
     $msg = "  Problem reading the screen: " + $_.Exception.Message + " (line " + $_.InvocationInfo.ScriptLineNumber + ")"
+    if ($_.Exception.Message -match 'handle is invalid') {
+      $msg = '  Cannot see the screen right now (PC locked, screen asleep, or a Windows admin prompt is open). Waiting...'
+    }
     if ($msg -ne $lastErr) { Write-Host $msg -ForegroundColor Red; $lastErr = $msg }
     try { Add-Content -Path (Join-Path $Here 'vision-errors.txt') -Value ((Get-Date -Format 'HH:mm:ss') + $msg) } catch { }
     Start-Sleep -Seconds 2
