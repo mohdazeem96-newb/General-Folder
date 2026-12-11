@@ -183,7 +183,7 @@ while ($true) {
   $shot = $null
   try {
     $shot = [ZtxVision]::Capture()
-    $W = $shot.Width; $H = $shot.Height
+    $ScreenW = $shot.Width; $ScreenH = $shot.Height
 
     # some full-screen games capture as black: tell the user once
     if ([ZtxVision]::Brightness($shot) -lt 3) { $darkFrames++ } else { $darkFrames = 0 }
@@ -201,14 +201,14 @@ while ($true) {
       $lines = @()
       foreach ($ln in $res.Lines) {
         $x0 = 1e9; $y0 = 1e9; $x1 = 0; $y1 = 0
-        foreach ($w in $ln.Words) {
-          $br = $w.BoundingRect
+        foreach ($word in $ln.Words) {
+          $br = $word.BoundingRect
           $x0 = [Math]::Min($x0, $br.X); $y0 = [Math]::Min($y0, $br.Y)
           $x1 = [Math]::Max($x1, $br.X + $br.Width); $y1 = [Math]::Max($y1, $br.Y + $br.Height)
         }
         # back to screen pixels (image was scaled up), then to fractions of the screen
         $px = $rect.X + $x0 / $scale; $py = $rect.Y + $y0 / $scale; $pw = ($x1 - $x0) / $scale; $ph = ($y1 - $y0) / $scale
-        $line = @{ text = $ln.Text; x = $px / $W; y = $py / $H; w = $pw / $W; h = $ph / $H }
+        $line = @{ text = $ln.Text; x = $px / $ScreenW; y = $py / $ScreenH; w = $pw / $ScreenW; h = $ph / $ScreenH }
         if ($r.spec.color) {
           $c = [ZtxVision]::AvgColor($shot, (New-Object System.Drawing.Rectangle ([int]$px - 6), ([int]$py - 6), ([int]$pw + 12), ([int]$ph + 12)))
           if ($c) { $line.color = @($c[0], $c[1], $c[2]) }
@@ -239,7 +239,7 @@ while ($true) {
       $tag = if ($reply -and $reply.save) { [string]$reply.save } elseif ($frameNo % 20 -eq 0) { 'sample' } else { $null }
       if ($tag) {
         $stamp = '{0}-{1}-{2}' -f (Get-Date -Format 'HHmmss'), $frameNo, $tag
-        $small = New-Object System.Drawing.Bitmap $shot, ([int]($W / 2)), ([int]($H / 2))
+        $small = New-Object System.Drawing.Bitmap $shot, ([int]($ScreenW / 2)), ([int]($ScreenH / 2))
         $small.Save((Join-Path $Debug "$stamp-screen.jpg"), [System.Drawing.Imaging.ImageFormat]::Jpeg); $small.Dispose()
         foreach ($k in $prepared.Keys) { $prepared[$k].Save((Join-Path $Debug "$stamp-$k.png"), [System.Drawing.Imaging.ImageFormat]::Png) }
         $saved += 1 + $prepared.Count
@@ -263,7 +263,7 @@ while ($true) {
     $down = ($st -band 0x8000) -ne 0
     if (($down -and -not $wasDown) -or (($st -band 1) -ne 0 -and -not $down)) {
       $p = [ZtxVision]::Cursor()
-      $null = $clicks.Add(@{ x = $p[0] / [Math]::Max(1, $W); y = $p[1] / [Math]::Max(1, $H) })
+      $null = $clicks.Add(@{ x = $p[0] / [Math]::Max(1, $ScreenW); y = $p[1] / [Math]::Max(1, $ScreenH) })
     }
     $wasDown = $down
     Start-Sleep -Milliseconds 25
